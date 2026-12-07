@@ -6,6 +6,7 @@ namespace Emonsite\ColorTwigExtension;
 
 use MikeAlmond\Color\Color;
 use MikeAlmond\Color\CssGenerator;
+use MikeAlmond\Color\Exceptions\ColorException;
 use MikeAlmond\Color\Exceptions\InvalidColorException;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
@@ -13,9 +14,16 @@ use Twig\TwigTest;
 
 /**
  * Some filter to manipulate colors in twig
+ *
+ * An unparsable color never throws: filters return it unchanged, tests return false.
  */
 class ColorExtension extends AbstractExtension
 {
+    /**
+     * Formats SBC::Shade() reads without emitting a PHP warning.
+     */
+    private const SHADABLE_COLOR = '/^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(,\s*[\d.]+\s*)?\))$/i';
+
     public function getFilters(): array
     {
         return [
@@ -52,7 +60,7 @@ class ColorExtension extends AbstractExtension
         try {
             /** @var Color $color */
             [$color, $alpha] = $this->parseColor($colorAsString);
-        } catch (InvalidColorException $e) {
+        } catch (ColorException $e) {
             return $colorAsString;
         }
 
@@ -61,15 +69,28 @@ class ColorExtension extends AbstractExtension
 
     public function isDark(string $colorAsString): bool
     {
-        /** @var Color $color */
-        $color = $this->parseColor($colorAsString)[0];
+        $luminosity = $this->luminosity($colorAsString);
 
-        return $color->getLuminosity() < 0.5;
+        return $luminosity !== null && $luminosity < 0.5;
     }
 
     public function isLight(string $colorAsString): bool
     {
-        return !$this->isDark($colorAsString);
+        $luminosity = $this->luminosity($colorAsString);
+
+        return $luminosity !== null && $luminosity >= 0.5;
+    }
+
+    private function luminosity(string $colorAsString): ?float
+    {
+        try {
+            /** @var Color $color */
+            $color = $this->parseColor($colorAsString)[0];
+        } catch (ColorException $e) {
+            return null;
+        }
+
+        return (float) $color->getLuminosity();
     }
 
     /**
@@ -78,18 +99,18 @@ class ColorExtension extends AbstractExtension
      */
     private function shade(string $color, float $ratio): string
     {
-        $newColor = \SBC::Shade($ratio, $color);
+        $trimmedColor = trim($color);
 
-        if ($newColor === null) {
-            throw new InvalidColorException("$color is not a color");
+        if (preg_match(self::SHADABLE_COLOR, $trimmedColor) !== 1) {
+            return $color;
         }
 
-        return $newColor;
+        return \SBC::Shade($ratio, $trimmedColor) ?? $color;
     }
 
     /**
-     * @return array [Color $color, mixed $alpha]
-     * @throws InvalidColorException if unable to parse to a proper color
+     * @return array [Color $color, float|string $alpha]
+     * @throws ColorException if unable to parse to a proper color
      */
     private function parseColor(string $colorAsString): array
     {
@@ -117,8 +138,11 @@ class ColorExtension extends AbstractExtension
                     throw new InvalidColorException('error parsing rgba color');
             }
 
+            if (isset($alpha) && !is_numeric(trim($alpha))) {
+                throw new InvalidColorException('error parsing rgba alpha');
+            }
 
-            return [Color::fromRgb((int) $r, (int) $g, (int) $b), $alpha ?? 1];
+            return [Color::fromRgb((int) $r, (int) $g, (int) $b), isset($alpha) ? trim($alpha) : 1];
         }
 
         // fallback in "name" (ex : green)

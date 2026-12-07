@@ -24,3 +24,6 @@ There is some examples:
 {% if myColor is dark %} ... {% endif %}
 {% if myColor2 is light %} ... {% endif %}
 ```
+
+An unparsable color never throws: `darken`, `lighten` and `alpha` return it unchanged,
+`is dark` and `is light` both return `false`.
