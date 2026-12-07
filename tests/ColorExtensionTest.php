@@ -52,5 +52,44 @@ class ColorExtensionTest extends TestCase
         static::assertSame(true, static::$extension->isDark('black'));
         static::assertSame(true, static::$extension->isLight('white'));
         static::assertSame(true, static::$extension->isDark('rgba(140, 140, 140, 1)'));
+        static::assertSame(false, static::$extension->isLight('black'));
+        static::assertSame(false, static::$extension->isDark('white'));
+    }
+
+    public function testShadeKeepsUppercaseHexAndSpaces()
+    {
+        static::assertSame('#6e0606', static::$extension->darken('#8A0707', 20));
+        static::assertSame('#6e0606', static::$extension->darken(' #8a0707 ', 20));
+    }
+
+    public function testShadeLeavesUnreadableFormatUnchanged()
+    {
+        static::assertSame('rgb 10, 20, 30, 0.5', static::$extension->darken('rgb 10, 20, 30, 0.5', 20));
+    }
+
+    /**
+     * @dataProvider invalidColorProvider
+     */
+    public function testInvalidColorNeverThrows(string $color)
+    {
+        static::assertSame($color, static::$extension->darken($color, 20));
+        static::assertSame($color, static::$extension->lighten($color, 20));
+        static::assertSame($color, static::$extension->alpha($color, 0.5));
+        static::assertSame(false, static::$extension->isDark($color));
+        static::assertSame(false, static::$extension->isLight($color));
+    }
+
+    public function invalidColorProvider()
+    {
+        return [
+            'empty' => [''],
+            'rgba with two values' => ['rgba(12, 34)'],
+            'rgba with five values' => ['rgba(1, 2, 3, 0.5, 9)'],
+            'rgba with a word as alpha' => ['rgba(1, 2, 3, abc)'],
+            'rgb out of range, trailing text' => ['rgb(300, 0, 0)x'],
+            'unknown name' => ['notacolor'],
+            'invalid hex' => ['#12'],
+            'non hex digits' => ['#zzzzzz'],
+        ];
     }
 }
